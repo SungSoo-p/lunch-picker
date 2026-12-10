@@ -196,10 +196,9 @@ const RAW = [
   ["공주얼큰이칼국수","면","칼국수, 쭈꾸미",337,"화요일 휴무"],
   ["대원칼국수","면","칼국수",464,"15:00~16:30 브레이크"],
   ["미소본가 스마일칼국수","면","칼국수, 김밥",484,"일요일 휴무"],
-  ["연우동","면","우동",552,""],
   ["옛터촌국수","면","멸치 칼국수, 비빔국수",751,""],
   ["소바노하나","면","소바",893,""],
-  ["바로구집","분식","",118,"지하상가, 20:00 마감"],
+  ["바로그집","분식","",118,"지하상가, 20:00 마감"],
   ["민들레분식","분식","",433,"지하상가, 20:00 마감"],
   ["에이스분식","분식","",711,"24시간"],
   ["싱글벙글떡볶이","분식","떡볶이",688,"19:00 마감"],
@@ -239,7 +238,8 @@ const ADDR = {"전주식당":"대전 중구 중앙로129번길 9","한가람식�
 let seq = Date.now();
 const uid = p => p + (seq++).toString(36);
 const toMenus = s => String(s||"").split(/,\s*/).map(x=>x.trim()).filter(x=>x && !/^\(?(메뉴 )?(직접 )?확인\)?$/.test(x)).map(name=>({id:uid("m"),name,price:null,photo:null}));
-const DATA_VER = 4;
+const DATA_VER = 5;
+const ALIAS = {"바로그집":"바로구집"};  // 예전 이름으로 저장된 정보를 옮겨요
 const fresh = () => RAW.map(([name,type,menu,dist,memo],i)=>{
   const x = INFO[name] || {};
   const menus = x.menus ? x.menus.map(([n,p])=>({id:uid("m"),name:n,price:p,photo:null})) : toMenus(menu);
@@ -281,19 +281,22 @@ if ((state.ver||1) < DATA_VER) {
   const nn = s => String(s||"").replace(/\s/g,"");
   const old = new Map(state.restaurants.map(r=>[nn(r.name),r]));
   const keep = ["photo","feature","reviews","naverUrl","checked","kakaoUrl","address","excluded","score","scoreSrc"];
+  let newPick = null, newLast = null;
   const next = fresh().map(r=>{
-    const o = old.get(nn(r.name)); if (!o) return r;
+    const o = old.get(nn(r.name)) || old.get(nn(ALIAS[r.name])); if (!o) return r;
     for (const k of keep) if (o[k]!=null && o[k]!=="" && o[k]!==false) r[k] = o[k];
     if (o.menus.some(m=>m.price!=null||m.photo)) r.menus = o.menus;
-    if (state.pickId===o.id) state.pickId = r.id;
-    if (state.lastId===o.id) state.lastId = r.id;
+    if (state.pickId===o.id) newPick = r.id;
+    if (state.lastId===o.id) newLast = r.id;
     return r;
   });
   const names = new Set(next.map(r=>nn(r.name)));
   // 직접 추가했거나 가져온 식당(기본 목록이 아닌 것)은 남겨요
   for (const r of state.restaurants) if (!/^[de]\d+$/.test(r.id) && !names.has(nn(r.name))) next.push(r);
   state.restaurants = next; state.ver = DATA_VER; state.maxDist = 1000;
-  if (!byIdIn(next,state.pickId)) state.pickId = null;
+  const own = id => next.some(r=>r.id===id && !/^[de]\d+$/.test(r.id));  // 직접 추가한 식당은 id가 그대로예요
+  state.pickId = newPick || (own(state.pickId) ? state.pickId : null);
+  state.lastId = newLast || (own(state.lastId) ? state.lastId : null);
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {}
 }
 function byIdIn(list,id){ return list.find(r=>r.id===id); }
